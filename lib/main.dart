@@ -765,4 +765,82 @@ class _EmployeeFormState extends State<EmployeeForm> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-     
+ 
+              TextFormField(
+                controller: name,
+                decoration: const InputDecoration(
+                  labelText: 'Employee Name',
+                ),
+                validator: (value) =>
+                    value == null || value.trim().isEmpty
+                        ? 'Required'
+                        : null,
+              ),
+              TextFormField(
+                controller: employeeId,
+                decoration: const InputDecoration(
+                  labelText: 'Employee ID',
+                ),
+                validator: (value) =>
+                    value == null || value.trim().isEmpty
+                        ? 'Required'
+                        : null,
+              ),
+              TextFormField(
+                controller: phone,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(
+                  labelText: 'Contact Number',
+                ),
+              ),
+              TextFormField(
+                controller: branch,
+                decoration: const InputDecoration(
+                  labelText: 'Branch',
+                ),
+              ),
+              DropdownButtonFormField<String>(
+                value: position,
+                decoration: const InputDecoration(
+                  labelText: 'Position',
+                ),
+                items: positions.map((p) {
+                  return DropdownMenuItem(
+                    value: p,
+                    child: Text(p),
+                  );
+                }).toList(),
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() => position = value);
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (!formKey.currentState!.validate()) return;
+
+            Navigator.pop(context, {
+              'name': name.text.trim(),
+              'employee_id': employeeId.text.trim(),
+              'phone': phone.text.trim(),
+              'branch': branch.text.trim(),
+              'position': position,
+            });
+          },
+          child: const Text('Save'),
+        ),
+      ],
+    );
+  }
+}
+
