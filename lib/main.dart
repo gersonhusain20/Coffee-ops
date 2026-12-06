@@ -1,30 +1,22 @@
 
 import 'package:flutter/material.dart';
-
-void main() {
-  runApp(const CoffeeOpsApp());
-}
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 const coffeeBrown = Color(0xFF5D4037);
 const coffeeCream = Color(0xFFF5EFE6);
 
-class Employee {
-  String name;
-  String employeeId;
-  String phone;
-  String branch;
-  String position;
-  bool active;
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
 
-  Employee({
-    required this.name,
-    required this.employeeId,
-    required this.phone,
-    required this.branch,
-    required this.position,
-    this.active = true,
-  });
+  await Supabase.initialize(
+    url: 'https://hrmtgpifudtablzzliri.supabase.co',
+    anonKey: 'sb_publishable_jjVbTxs-cHOJVUSUxxFTYg_o2fz_6hR',
+  );
+
+  runApp(const CoffeeOpsApp());
 }
+
+final db = Supabase.instance.client;
 
 class CoffeeOpsApp extends StatelessWidget {
   const CoffeeOpsApp({super.key});
@@ -36,10 +28,222 @@ class CoffeeOpsApp extends StatelessWidget {
       title: 'Coffee Ops',
       theme: ThemeData(
         useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: coffeeBrown),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: coffeeBrown,
+        ),
         scaffoldBackgroundColor: coffeeCream,
       ),
-      home: const MainScreen(),
+      home: const AuthGate(),
+    );
+  }
+}
+
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<AuthState>(
+      stream: db.auth.onAuthStateChange,
+      builder: (context, snapshot) {
+        final user = db.auth.currentUser;
+
+        if (user == null) {
+          return const LoginPage();
+        }
+
+        return AdminGate(
+          key: ValueKey(user.id),
+          userId: user.id,
+        );
+      },
+    );
+  }
+}
+
+class AdminGate extends StatefulWidget {
+  final String userId;
+
+  const AdminGate({
+    super.key,
+    required this.userId,
+  });
+
+  @override
+  State<AdminGate> createState() => _AdminGateState();
+}
+
+class _AdminGateState extends State<AdminGate> {
+  late final Future<dynamic> role;
+
+  @override
+  void initState() {
+    super.initState();
+    role = db.from('user_roles')
+        .select('role')
+        .eq('user_id', widget.userId)
+        .maybeSingle();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<dynamic>(
+      future: role,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState !=
+            ConnectionState.done) {
+          return const Scaffold(
+            body: Center(
+              child: CircularProgressIndicator(),
+            ),
+          );
+        }
+
+        if (snapshot.hasError ||
+            snapshot.data?['role'] != 'Admin') {
+          return Scaffold(
+            body: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'Admin access required.',
+                  ),
+                  FilledButton(
+                    onPressed: () async {
+                      await db.auth.signOut();
+                    },
+                    child: const Text('Logout'),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+
+        return const MainScreen();
+      },
+    );
+  }
+}
+
+class LoginPage extends StatefulWidget {
+  const LoginPage({super.key});
+
+  @override
+  State<LoginPage> createState() => _LoginPageState();
+}
+
+class _LoginPageState extends State<LoginPage> {
+  final email = TextEditingController();
+  final password = TextEditingController();
+
+  bool loading = false;
+  bool hidden = true;
+
+  Future<void> login() async {
+    if (loading) return;
+
+    setState(() => loading = true);
+
+    try {
+      await db.auth.signInWithPassword(
+        email: email.text.trim(),
+        password: password.text,
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString())),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => loading = false);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    email.dispose();
+    password.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(30),
+            child: Column(
+              children: [
+                const Icon(
+                  Icons.coffee,
+                  size: 85,
+                  color: coffeeBrown,
+                ),
+                const SizedBox(height: 15),
+                const Text(
+                  'COFFEE OPS',
+                  style: TextStyle(
+                    fontSize: 32,
+                    fontWeight: FontWeight.bold,
+                    color: coffeeBrown,
+                  ),
+                ),
+                const Text(
+                  'Coffee Shop Management System',
+                ),
+                const SizedBox(height: 35),
+                TextField(
+                  controller: email,
+                  keyboardType:
+                      TextInputType.emailAddress,
+                  decoration: const InputDecoration(
+                    labelText: 'Email Address',
+                    prefixIcon: Icon(Icons.email),
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 15),
+                TextField(
+                  controller: password,
+                  obscureText: hidden,
+                  decoration: InputDecoration(
+                    labelText: 'Password',
+                    prefixIcon: const Icon(Icons.lock),
+                    border: const OutlineInputBorder(),
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        hidden
+                            ? Icons.visibility
+                            : Icons.visibility_off,
+                      ),
+                      onPressed: () {
+                        setState(() => hidden = !hidden);
+                      },
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 25),
+                SizedBox(
+                  width: double.infinity,
+                  height: 50,
+                  child: FilledButton(
+                    onPressed: loading ? null : login,
+                    child: loading
+                        ? const CircularProgressIndicator()
+                        : const Text('LOGIN'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -52,11 +256,10 @@ class MainScreen extends StatefulWidget {
 }
 
 class _MainScreenState extends State<MainScreen> {
-  int selectedIndex = 0;
+  int selected = 0;
+  int? employeeCount;
 
-  final List<Employee> employees = [];
-
-  final List<String> titles = [
+  final titles = [
     'Dashboard',
     'Attendance',
     'Inventory',
@@ -64,69 +267,177 @@ class _MainScreenState extends State<MainScreen> {
     'Reports',
   ];
 
-  void openEmployees() {
-    Navigator.push(
+  @override
+  void initState() {
+    super.initState();
+    loadCount();
+  }
+
+  Future<void> loadCount() async {
+    try {
+      final rows = await db.from('employees').select('id');
+      if (mounted) {
+        setState(() => employeeCount = rows.length);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => employeeCount = null);
+      }
+    }
+  }
+
+  Future<void> openEmployees() async {
+    await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => EmployeeManagementPage(
-          employees: employees,
-          onChanged: () => setState(() {}),
+        builder: (_) => const EmployeesPage(),
+      ),
+    );
+    if (mounted) await loadCount();
+  }
+
+  Widget tile(
+    String title,
+    String subtitle,
+    IconData icon,
+    VoidCallback action,
+  ) {
+    return Card(
+      color: Colors.white,
+      child: ListTile(
+        leading: Icon(icon, color: coffeeBrown),
+        title: Text(title),
+        subtitle: Text(subtitle),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: action,
+      ),
+    );
+  }
+
+  Widget metric(String title, String value) {
+    return Card(
+      color: Colors.white,
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          children: [
+            Text(title),
+            const SizedBox(height: 8),
+            Text(
+              value,
+              style: const TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.bold,
+                color: coffeeBrown,
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 
+  Widget dashboard() {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const Text(
+          'Welcome to Coffee Ops ☕',
+          style: TextStyle(
+            fontSize: 24,
+            fontWeight: FontWeight.bold,
+            color: coffeeBrown,
+          ),
+        ),
+        const Text('Administrator Dashboard'),
+        const SizedBox(height: 20),
+        Row(
+          children: [
+            Expanded(child: metric('Sales', '—')),
+            Expanded(child: metric('Expenses', '—')),
+          ],
+        ),
+        Row(
+          children: [
+            Expanded(child: metric('Net Income', '—')),
+            Expanded(
+              child: metric(
+                'Employees',
+                employeeCount?.toString() ?? '—',
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        tile(
+          'Employee Management',
+          'Add, edit and manage employees',
+          Icons.manage_accounts,
+          openEmployees,
+        ),
+        tile(
+          'Attendance',
+          'Staff attendance records',
+          Icons.people,
+          () => setState(() => selected = 1),
+        ),
+        tile(
+          'Inventory',
+          'Stock, receiving and wastage',
+          Icons.inventory_2,
+          () => setState(() => selected = 2),
+        ),
+        tile(
+          'Sales',
+          'Daily and online sales',
+          Icons.point_of_sale,
+          () => setState(() => selected = 3),
+        ),
+        tile(
+          'Reports',
+          'Monthly and yearly reports',
+          Icons.bar_chart,
+          () => setState(() => selected = 4),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final pages = [
-      DashboardPage(
-        employeeCount: employees.length,
-        onOpenEmployees: openEmployees,
-        onOpenPage: (index) => setState(() => selectedIndex = index),
-      ),
-      const ModulePage(
-        title: 'Attendance',
-        description: 'Staff attendance and time records',
-        icon: Icons.people,
-      ),
-      const ModulePage(
-        title: 'Inventory',
-        description: 'Daily stock, receiving and wastage',
-        icon: Icons.inventory_2,
-      ),
-      const ModulePage(
-        title: 'Sales',
-        description: 'Foodics and Jahez sales records',
-        icon: Icons.point_of_sale,
-      ),
-      const ModulePage(
-        title: 'Reports',
-        description: 'Daily, monthly and yearly reports',
-        icon: Icons.bar_chart,
-      ),
-    ];
-
     return Scaffold(
       appBar: AppBar(
         backgroundColor: coffeeBrown,
         foregroundColor: Colors.white,
-        title: Text(titles[selectedIndex]),
+        title: Text(titles[selected]),
         actions: [
           IconButton(
-            tooltip: 'Employee Management',
+            tooltip: 'Employees',
             icon: const Icon(Icons.manage_accounts),
             onPressed: openEmployees,
           ),
+          IconButton(
+            tooltip: 'Logout',
+            icon: const Icon(Icons.logout),
+            onPressed: () async {
+              await db.auth.signOut();
+            },
+          ),
         ],
       ),
-      body: IndexedStack(
-        index: selectedIndex,
-        children: pages,
-      ),
+      body: selected == 0
+          ? dashboard()
+          : Center(
+              child: Text(
+                '${titles[selected]}\nComing Soon',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 22),
+              ),
+            ),
       bottomNavigationBar: NavigationBar(
-        selectedIndex: selectedIndex,
-        onDestinationSelected: (index) {
-          setState(() => selectedIndex = index);
+        selectedIndex: selected,
+        onDestinationSelected: (value) {
+          setState(() => selected = value);
         },
         destinations: const [
           NavigationDestination(
@@ -155,507 +466,303 @@ class _MainScreenState extends State<MainScreen> {
   }
 }
 
-class DashboardPage extends StatelessWidget {
-  final int employeeCount;
-  final VoidCallback onOpenEmployees;
-  final Function(int) onOpenPage;
-
-  const DashboardPage({
-    super.key,
-    required this.employeeCount,
-    required this.onOpenEmployees,
-    required this.onOpenPage,
-  });
+class EmployeesPage extends StatefulWidget {
+  const EmployeesPage({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        const Text(
-          'Welcome to Coffee Ops ☕',
-          style: TextStyle(
-            fontSize: 23,
-            fontWeight: FontWeight.bold,
-            color: coffeeBrown,
-          ),
-        ),
-        const SizedBox(height: 6),
-        const Text('Coffee Shop Operations Dashboard'),
-        const SizedBox(height: 20),
-        Row(
-          children: const [
-            Expanded(
-              child: MetricCard(
-                title: 'Sales',
-                value: '0.00',
-                icon: Icons.payments,
-              ),
-            ),
-            SizedBox(width: 12),
-            Expanded(
-              child: MetricCard(
-                title: 'Expenses',
-                value: '0.00',
-                icon: Icons.money_off,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            const Expanded(
-              child: MetricCard(
-                title: 'Net Income',
-                value: '0.00',
-                icon: Icons.trending_up,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: MetricCard(
-                title: 'Employees',
-                value: '',
-                icon: Icons.people,
-                customValue: true,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Text(
-          '$employeeCount registered employee(s)',
-          style: const TextStyle(color: coffeeBrown),
-        ),
-        const SizedBox(height: 24),
-        const Text(
-          'Management',
-          style: TextStyle(
-            fontSize: 19,
-            fontWeight: FontWeight.bold,
-            color: coffeeBrown,
-          ),
-        ),
-        Card(
-          color: Colors.white,
-          child: ListTile(
-            leading: const Icon(
-              Icons.manage_accounts,
-              color: coffeeBrown,
-              size: 32,
-            ),
-            title: const Text(
-              'Employee Management',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-            subtitle: const Text('Add and edit employees'),
-            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-            onTap: onOpenEmployees,
-          ),
-        ),
-        const SizedBox(height: 20),
-        const Text(
-          'Operations',
-          style: TextStyle(
-            fontSize: 19,
-            fontWeight: FontWeight.bold,
-            color: coffeeBrown,
-          ),
-        ),
-        OperationTile(
-          title: 'Attendance',
-          subtitle: 'Manage staff attendance',
-          icon: Icons.people,
-          onTap: () => onOpenPage(1),
-        ),
-        OperationTile(
-          title: 'Inventory',
-          subtitle: 'Manage stock and wastage',
-          icon: Icons.inventory_2,
-          onTap: () => onOpenPage(2),
-        ),
-        OperationTile(
-          title: 'Sales',
-          subtitle: 'Foodics and Jahez sales',
-          icon: Icons.point_of_sale,
-          onTap: () => onOpenPage(3),
-        ),
-        OperationTile(
-          title: 'Reports',
-          subtitle: 'View business reports',
-          icon: Icons.bar_chart,
-          onTap: () => onOpenPage(4),
-        ),
-      ],
+  State<EmployeesPage> createState() => _EmployeesPageState();
+}
+
+class _EmployeesPageState extends State<EmployeesPage> {
+  List<Map<String, dynamic>> employees = [];
+  bool loading = true;
+  bool saving = false;
+  String? error;
+
+  @override
+  void initState() {
+    super.initState();
+    loadEmployees();
+  }
+
+  void message(String text) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(text)),
     );
   }
-}
 
-class MetricCard extends StatelessWidget {
-  final String title;
-  final String value;
-  final IconData icon;
-  final bool customValue;
+  Future<void> loadEmployees() async {
+    if (!mounted) return;
 
-  const MetricCard({
-    super.key,
-    required this.title,
-    required this.value,
-    required this.icon,
-    this.customValue = false,
-  });
+    setState(() {
+      loading = true;
+      error = null;
+    });
 
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      color: Colors.white,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon, color: coffeeBrown, size: 28),
-            const SizedBox(height: 12),
-            Text(title, style: const TextStyle(color: Colors.grey)),
-            const SizedBox(height: 5),
-            Text(
-              customValue ? 'Manage' : value,
-              style: const TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: coffeeBrown,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
+    try {
+      final data = await db.from('employees')
+          .select()
+          .order('name');
 
-class OperationTile extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final IconData icon;
-  final VoidCallback onTap;
-
-  const OperationTile({
-    super.key,
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      color: Colors.white,
-      child: ListTile(
-        leading: Icon(icon, color: coffeeBrown, size: 30),
-        title: Text(
-          title,
-          style: const TextStyle(fontWeight: FontWeight.bold),
-        ),
-        subtitle: Text(subtitle),
-        trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-        onTap: onTap,
-      ),
-    );
-  }
-}
-
-class EmployeeManagementPage extends StatefulWidget {
-  final List<Employee> employees;
-  final VoidCallback onChanged;
-
-  const EmployeeManagementPage({
-    super.key,
-    required this.employees,
-    required this.onChanged,
-  });
-
-  @override
-  State<EmployeeManagementPage> createState() =>
-      _EmployeeManagementPageState();
-}
-
-class _EmployeeManagementPageState
-    extends State<EmployeeManagementPage> {
-
-  Future<void> showEmployeeForm({Employee? employee}) async {
-    final nameController =
-        TextEditingController(text: employee?.name ?? '');
-    final idController =
-        TextEditingController(text: employee?.employeeId ?? '');
-    final phoneController =
-        TextEditingController(text: employee?.phone ?? '');
-    final branchController =
-        TextEditingController(text: employee?.branch ?? '');
-
-    String position = employee?.position ?? 'Staff';
-
-    final result = await showDialog<Employee>(
-      context: context,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              title: Text(
-                employee == null ? 'Add Employee' : 'Edit Employee',
-              ),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextField(
-                      controller: nameController,
-                      decoration: const InputDecoration(
-                        labelText: 'Employee Name',
-                      ),
-                    ),
-                    TextField(
-                      controller: idController,
-                      decoration: const InputDecoration(
-                        labelText: 'Employee ID',
-                      ),
-                    ),
-                    TextField(
-                      controller: phoneController,
-                      keyboardType: TextInputType.phone,
-                      decoration: const InputDecoration(
-                        labelText: 'Contact Number',
-                      ),
-                    ),
-                    TextField(
-                      controller: branchController,
-                      decoration: const InputDecoration(
-                        labelText: 'Branch',
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    DropdownButtonFormField<String>(
-                      value: position,
-                      decoration: const InputDecoration(
-                        labelText: 'Position',
-                      ),
-                      items: const [
-                        'Staff',
-                        'Barista',
-                        'Cashier',
-                        'Supervisor',
-                        'Manager',
-                      ].map((role) {
-                        return DropdownMenuItem(
-                          value: role,
-                          child: Text(role),
-                        );
-                      }).toList(),
-                      onChanged: (value) {
-                        if (value != null) {
-                          setDialogState(() => position = value);
-                        }
-                      },
-                    ),
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogContext),
-                  child: const Text('Cancel'),
-                ),
-                FilledButton(
-                  onPressed: () {
-                    if (nameController.text.trim().isEmpty ||
-                        idController.text.trim().isEmpty) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Name and Employee ID are required'),
-                        ),
-                      );
-                      return;
-                    }
-
-                    Navigator.pop(
-                      dialogContext,
-                      Employee(
-                        name: nameController.text.trim(),
-                        employeeId: idController.text.trim(),
-                        phone: phoneController.text.trim(),
-                        branch: branchController.text.trim(),
-                        position: position,
-                        active: employee?.active ?? true,
-                      ),
-                    );
-                  },
-                  child: const Text('Save'),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-
-    nameController.dispose();
-    idController.dispose();
-    phoneController.dispose();
-    branchController.dispose();
-
-    if (result != null) {
-      setState(() {
-        if (employee == null) {
-          widget.employees.add(result);
-        } else {
-          employee.name = result.name;
-          employee.employeeId = result.employeeId;
-          employee.phone = result.phone;
-          employee.branch = result.branch;
-          employee.position = result.position;
-        }
-      });
-      widget.onChanged();
+      if (mounted) {
+        setState(() {
+          employees =
+              List<Map<String, dynamic>>.from(data);
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => error = e.toString());
+      }
+    } finally {
+      if (mounted) {
+        setState(() => loading = false);
+      }
     }
   }
 
-  void toggleStatus(Employee employee, bool value) {
-    setState(() => employee.active = value);
-    widget.onChanged();
+  Future<void> changeRecord(
+    Future<void> Function() action,
+    String success,
+  ) async {
+    if (saving) return;
+
+    setState(() => saving = true);
+
+    try {
+      await action();
+      message(success);
+      await loadEmployees();
+    } catch (e) {
+      message(e.toString());
+    } finally {
+      if (mounted) {
+        setState(() => saving = false);
+      }
+    }
+  }
+
+  Future<void> employeeForm({
+    Map<String, dynamic>? employee,
+  }) async {
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (_) => EmployeeForm(employee: employee),
+    );
+
+    if (result == null || !mounted) return;
+
+    await changeRecord(() async {
+      if (employee == null) {
+        await db.from('employees').insert(result);
+      } else {
+        await db.from('employees')
+            .update(result)
+            .eq('id', employee['id']);
+      }
+    }, 'Employee saved successfully');
+  }
+
+  Future<void> deleteEmployee(
+    Map<String, dynamic> employee,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete Employee?'),
+        content: Text(
+          'Permanently delete ${employee['name']}?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    await changeRecord(() async {
+      await db.from('employees')
+          .delete()
+          .eq('id', employee['id']);
+    }, 'Employee deleted');
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Employee Management'),
         backgroundColor: coffeeBrown,
         foregroundColor: Colors.white,
+        title: const Text('Employee Management'),
+        actions: [
+          IconButton(
+            onPressed: saving ? null : loadEmployees,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         backgroundColor: coffeeBrown,
         foregroundColor: Colors.white,
-        onPressed: () => showEmployeeForm(),
+        onPressed: saving || loading
+            ? null
+            : () => employeeForm(),
         icon: const Icon(Icons.person_add),
         label: const Text('Add Employee'),
       ),
-      body: widget.employees.isEmpty
+      body: loading || saving
           ? const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text(
-                  'No employees yet.\nTap Add Employee to get started.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 17),
-                ),
-              ),
+              child: CircularProgressIndicator(),
             )
-          : ListView.builder(
-              padding: const EdgeInsets.only(
-                left: 12,
-                right: 12,
-                top: 12,
-                bottom: 90,
-              ),
-              itemCount: widget.employees.length,
-              itemBuilder: (context, index) {
-                final employee = widget.employees[index];
-
-                return Card(
-                  color: Colors.white,
+          : error != null
+              ? Center(
                   child: Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Column(
-                      children: [
-                        ListTile(
-                          leading: CircleAvatar(
-                            backgroundColor: coffeeCream,
-                            child: const Icon(
-                              Icons.person,
-                              color: coffeeBrown,
-                            ),
-                          ),
-                          title: Text(
-                            employee.name,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          subtitle: Text(
-                            '${employee.position} • ID: ${employee.employeeId}\n'
-                            '${employee.branch}',
-                          ),
-                          isThreeLine: true,
-                          trailing: IconButton(
-                            icon: const Icon(
-                              Icons.edit,
-                              color: coffeeBrown,
-                            ),
-                            onPressed: () =>
-                                showEmployeeForm(employee: employee),
-                          ),
-                        ),
-                        SwitchListTile(
-                          title: const Text('Active Employee'),
-                          value: employee.active,
-                          activeColor: coffeeBrown,
-                          onChanged: (value) =>
-                              toggleStatus(employee, value),
-                        ),
-                      ],
-                    ),
+                    padding: const EdgeInsets.all(20),
+                    child: Text(error!),
                   ),
-                );
-              },
-            ),
+                )
+              : employees.isEmpty
+                  ? const Center(
+                      child: Text('No employees yet.'),
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(
+                        12, 12, 12, 90,
+                      ),
+                      itemCount: employees.length,
+                      itemBuilder: (context, index) {
+                        final e = employees[index];
+
+                        return Card(
+                          color: Colors.white,
+                          child: Column(
+                            children: [
+                              ListTile(
+                                leading: const CircleAvatar(
+                                  child: Icon(Icons.person),
+                                ),
+                                title: Text('${e['name']}'),
+                                subtitle: Text(
+                                  '${e['position']}'
+                                  ' • ID: ${e['employee_id']}\n'
+                                  '${e['branch'] ?? ''}',
+                                ),
+                                trailing: PopupMenuButton<String>(
+                                  onSelected: (value) {
+                                    if (value == 'edit') {
+                                      employeeForm(employee: e);
+                                    } else {
+                                      deleteEmployee(e);
+                                    }
+                                  },
+                                  itemBuilder: (_) => const [
+                                    PopupMenuItem(
+                                      value: 'edit',
+                                      child: Text('Edit'),
+                                    ),
+                                    PopupMenuItem(
+                                      value: 'delete',
+                                      child: Text('Delete'),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              SwitchListTile(
+                                title: const Text('Active'),
+                                value: e['active'] == true,
+                                onChanged: (value) async {
+                                  await changeRecord(() async {
+                                    await db.from('employees')
+                                        .update({'active': value})
+                                        .eq('id', e['id']);
+                                  }, 'Status updated');
+                                },
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
     );
   }
 }
 
-class ModulePage extends StatelessWidget {
-  final String title;
-  final String description;
-  final IconData icon;
+class EmployeeForm extends StatefulWidget {
+  final Map<String, dynamic>? employee;
 
-  const ModulePage({
-    super.key,
-    required this.title,
-    required this.description,
-    required this.icon,
-  });
+  const EmployeeForm({super.key, this.employee});
+
+  @override
+  State<EmployeeForm> createState() => _EmployeeFormState();
+}
+
+class _EmployeeFormState extends State<EmployeeForm> {
+  late final TextEditingController name;
+  late final TextEditingController employeeId;
+  late final TextEditingController phone;
+  late final TextEditingController branch;
+  late String position;
+
+  final formKey = GlobalKey<FormState>();
+
+  final positions = [
+    'Staff',
+    'Barista',
+    'Cashier',
+    'Supervisor',
+    'Manager',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    final e = widget.employee;
+
+    name = TextEditingController(text: e?['name'] ?? '');
+    employeeId = TextEditingController(
+      text: e?['employee_id'] ?? '',
+    );
+    phone = TextEditingController(text: e?['phone'] ?? '');
+    branch = TextEditingController(text: e?['branch'] ?? '');
+
+    position = e?['position'] ?? 'Staff';
+
+    if (!positions.contains(position)) {
+      positions.add(position);
+    }
+  }
+
+  @override
+  void dispose() {
+    name.dispose();
+    employeeId.dispose();
+    phone.dispose();
+    branch.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 70, color: coffeeBrown),
-            const SizedBox(height: 20),
-            Text(
-              title,
-              style: const TextStyle(
-                fontSize: 25,
-                fontWeight: FontWeight.bold,
-                color: coffeeBrown,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              description,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 20),
-            const Text(
-              'Module ready for development.',
-              style: TextStyle(color: Colors.grey),
-            ),
-          ],
-        ),
+    return AlertDialog(
+      title: Text(
+        widget.employee == null
+            ? 'Add Employee'
+            : 'Edit Employee',
       ),
-    );
-  }
-}
+      content: SingleChildScrollView(
+        child: Form(
+          key: formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+     
