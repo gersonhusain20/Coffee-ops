@@ -23,6 +23,14 @@ jobs:
       - name: Generate Android files
         run: flutter create .
 
+      - name: Enable Internet Permission
+        run: |
+          FILE=android/app/src/main/AndroidManifest.xml
+          if ! grep -q 'android.permission.INTERNET' "$FILE"; then
+            sed -i '/<application/i\    <uses-permission android:name="android.permission.INTERNET"/>' "$FILE"
+          fi
+          cat "$FILE"
+
       - name: Install packages
         run: flutter pub get
 
