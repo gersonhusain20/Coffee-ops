@@ -1,7 +1,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-
+import 'daily_sales.dart';
 const coffeeBrown = Color(0xFF5D4037);
 const coffeeCream = Color(0xFFF5EFE6);
 
@@ -425,9 +425,11 @@ class _MainScreenState extends State<MainScreen> {
           ),
         ],
       ),
-      body: selected == 0
-          ? dashboard()
-          : Center(
+body: selected == 0
+    ? dashboard()
+    : selected == 3
+        ? const DailySalesPage()
+        : Center(
               child: Text(
                 '${titles[selected]}\nComing Soon',
                 textAlign: TextAlign.center,
