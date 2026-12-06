@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'daily_sales.dart';
+import 'employee_pin.dart';
 const coffeeBrown = Color(0xFF5D4037);
 const coffeeCream = Color(0xFFF5EFE6);
 
@@ -340,7 +341,7 @@ class _MainScreenState extends State<MainScreen> {
   Widget dashboard() {
     return ListView(
       padding: const EdgeInsets.all(16),
-      children: [
+      children: [ 
         const Text(
           'Welcome to Coffee Ops ☕',
           style: TextStyle(
@@ -351,6 +352,19 @@ class _MainScreenState extends State<MainScreen> {
         ),
         const Text('Administrator Dashboard'),
         const SizedBox(height: 20),
+        ElevatedButton.icon(
+  icon: const Icon(Icons.lock_person),
+  label: const Text('Employee PIN Setup'),
+  onPressed: () {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const EmployeePinPage(),
+      ),
+    );
+  },
+),
+const SizedBox(height: 15),
         Row(
           children: [
             Expanded(child: metric('Sales', '—')),
